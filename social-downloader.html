@@ -202,7 +202,7 @@ button {
 .platform-btn.active .platform-name { color:white; }
 
 /* =====================================
-   UPDATED: SMALLER DOWNLOAD BUTTON
+   SMALLER DOWNLOAD BUTTON
 ===================================== */
 .download-btn {
   width:100%; max-width: 280px; margin: 0 auto; padding:12px 20px; 
@@ -378,7 +378,7 @@ button {
       </button>
     </div>
 
-    <!-- DOWNLOAD BUTTON (NOW SMALLER) -->
+    <!-- DOWNLOAD BUTTON -->
     <button class="download-btn" id="downloadBtn" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
       <span id="downloadBtnText">Download</span>
@@ -452,6 +452,10 @@ const YTMP4_BASE = 'https://supunofc.site/api/download/ytmp4-down';
 const YTMP4_KEY  = 'supun-6senhznz07sw1zzfkn8yf768';
 const PINTEREST_BASE = 'https://supunofc.site/api/download/down/pin/dl';
 const PINTEREST_KEY  = 'supun-6senhznz07sw1zzfkn8yf768';
+
+// NEW: Laksidu API Config
+const LAKSIDU_YTMP3_BASE = 'https://api.laksidu.site/api/ytmp3';
+const LAKSIDU_API_KEY = 'lakiya_be4b9d84f8b2b78199c3475abe6009e9aa63ff857203b42991e628f7508a03e7';
 
 const CORS_PROXIES = [
   (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
@@ -568,13 +572,12 @@ async function fetchAsBlob(url) {
   throw new Error('All download methods failed');
 }
 
-// FIXED: Fast download for large files (Videos)
+// Fast download for large files (Videos)
 async function directDownload(url,rowEl,fallbackName) {
   if(rowEl&&rowEl.classList.contains('downloading')) return;
   
   const setState=(icon,text)=>{ if(!rowEl)return; const go=rowEl.querySelector('.go'); if(go) go.innerHTML=icon?`${icon}<span>${text}</span>`:`<div class="spinner"></div><span>${text}</span>`; };
   
-  // If it's a video or large file, open directly to avoid memory crash and speed up
   const isVideo = /\.(mp4|webm|mov|mkv)(\?|$)/i.test(url) || (rowEl && rowEl.innerHTML.includes('Video'));
   
   if (isVideo) {
@@ -590,7 +593,6 @@ async function directDownload(url,rowEl,fallbackName) {
     return;
   }
 
-  // For smaller files (audio/images), try fetching as blob
   if(rowEl) { rowEl.classList.add('downloading'); setState(null,'...'); }
   try {
     const blob = await fetchAsBlob(url);
@@ -648,7 +650,6 @@ function renderInstagram(data) {
   showResult(html);
 }
 
-// FIXED: TikTok Size and Large HD Video
 function renderTikTok(data) {
   if(!data||data.success===false) { showResult(`<div class="status-box err"><div>⚠️</div><div>${esc(data?.error||'Could not fetch TikTok video')}</div></div>`); return; }
   const d=data.data||{}; 
@@ -657,7 +658,6 @@ function renderTikTok(data) {
   const audioUrl=d.audioUrl||d.audio||d.mp3||''; 
   const author=d.author||d.username||d.nickname||d.unique_id||'';
   
-  // Extract File Sizes
   const sizeHD = d.sizeHD || d.videoHD_size || d.size || d.hd_size || '';
   const sizeSD = d.sizeSD || d.videoSD_size || d.sd_size || '';
   const sizeAudio = d.audio_size || d.size_audio || '';
@@ -665,7 +665,6 @@ function renderTikTok(data) {
   let html=thumbBlock(d.cover||d.thumbnail||'','');
   html+=`<div class="meta"><h2>${esc(String(d.title||d.description||'TikTok Video').substring(0,160))}</h2>${author?`<div class="author">👤 @${esc(author)}</div>`:'<div class="author">🎵 TikTok</div>'}</div>`;
   
-  // Use direct URLs for TikTok to make it faster and support large videos
   const pv=(u,q)=>`${TIKTOK_API_BASE}/api/proxy-download?url=${encodeURIComponent(u)}&q=${q}`;
   const pa=(u)=>`${TIKTOK_API_BASE}/api/proxy-download?url=${encodeURIComponent(u)}&type=audio`;
   
@@ -711,13 +710,33 @@ function renderPinterest(data) {
   showResult(html);
 }
 
+// UPDATED: Render YTMP3 for Laksidu API
 function renderYtmp3(data) {
-  const audioUrl=data.download||''; const bitrate=data.bitrate?(data.bitrate>1000?Math.round(data.bitrate/1000)+' kbps':data.bitrate+' kbps'):'';
-  if(!audioUrl) { showResult(`<div class="status-box err"><div>⚠️</div><div>${esc(data?.message||'Could not fetch audio')}</div></div>`); return; }
-  let html=thumbBlock(data.thumbnail||'',fmtDur(data.duration||0));
-  html+=`<div class="meta"><h2>${esc(data.title||'YouTube Audio')}</h2><div class="author">🎧 YouTube Audio</div></div>`;
-  html+=statBlock([data.quality?{n:esc(data.quality),l:'Format'}:null,bitrate?{n:esc(bitrate),l:'Bitrate'}:null,data.duration?{n:fmtDur(data.duration),l:'Duration'}:null]);
-  html+=`<div class="sec-title">Download Options</div>`; html+=dlRow(audioUrl,SVG_AUDIO,'MP3 / M4A Audio',bitrate?`Audio only · ${bitrate}`:'Audio only');
+  // Laksidu API response mapping
+  const audioUrl = data?.data?.download_url || data?.download || '';
+  const title = data?.data?.title || data?.title || 'YouTube Audio';
+  const thumbnail = data?.data?.thumbnail || data?.thumbnail || '';
+  const quality = data?.data?.quality || data?.quality || '128kbps';
+  const format = data?.data?.format || data?.format || 'MP3';
+  const duration = data?.data?.duration || data?.duration || 0;
+
+  if(!audioUrl) { 
+    showResult(`<div class="status-box err"><div>⚠️</div><div>${esc(data?.message || 'Could not fetch audio')}</div></div>`); 
+    return; 
+  }
+
+  let html = thumbBlock(thumbnail, fmtDur(duration));
+  html += `<div class="meta"><h2>${esc(title)}</h2><div class="author">🎧 YouTube Audio</div></div>`;
+  
+  html += statBlock([
+    {n: format, l: 'Format'},
+    {n: quality, l: 'Quality'},
+    duration ? {n: fmtDur(duration), l: 'Duration'} : null
+  ]);
+
+  html += `<div class="sec-title">Download Options</div>`;
+  html += dlRow(audioUrl, SVG_AUDIO, `${format} Audio`, `Audio only · ${quality}`);
+  
   showResult(html);
 }
 
@@ -772,7 +791,24 @@ async function callKceySocial(type,url) {
   }
   throw new Error(`${type} API request failed`);
 }
+
+// UPDATED: YTMP3 API with Laksidu API integration
 async function callYtmp3WithFallback(url) {
+  // Try Laksidu API first
+  try {
+    const laksiduUrl = `${LAKSIDU_YTMP3_BASE}?url=${encodeURIComponent(url)}&api_key=${LAKSIDU_API_KEY}`;
+    const r = await fetch(laksiduUrl);
+    if (r.ok) {
+      const d = await r.json();
+      if (d && d.status === true && d.data && d.data.download_url) {
+        return d; // Return the Laksidu response directly
+      }
+    }
+  } catch (e) {
+    console.warn('Laksidu API failed, trying fallbacks...', e);
+  }
+
+  // Fallback to old methods
   const errors=[];
   try { let d=null; try{const r=await fetch(`/api/ytmp3?url=${encodeURIComponent(url)}`);if(r.ok)d=await r.json();}catch(_){}
     if(!d){const r=await fetch(`https://api.kcey.online/api/ytmp3?url=${encodeURIComponent(url)}&key=${API_KEY}`);if(r.ok)d=await r.json();}
@@ -795,6 +831,7 @@ async function callYtmp3WithFallback(url) {
   } catch(e){errors.push('Sasa:'+e.message);}
   throw new Error('All YT MP3 APIs failed');
 }
+
 async function callYtmp4New(url) {
   let info=null; try{const r=await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`);if(r.ok)info=await r.json();}catch(_){}
   const r=await fetch(`${YTMP4_BASE}?url=${encodeURIComponent(url)}&apikey=${YTMP4_KEY}`);
@@ -845,4 +882,4 @@ setPlatform('facebook',true);
 </script>
 
 </body>
-   </html>
+</html>
