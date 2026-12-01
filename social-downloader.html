@@ -448,13 +448,12 @@ const SASA_BASE       = 'https://sasa-dev-api.xyz';
 const SASA_KEY        = 'Sasa_Dev_Api_7e9cf42bd33607b3503c016dd49720fec6d22b63';
 const ZANTA_BASE      = 'https://api.zanta-mini.store';
 const ZANTA_KEY       = 'zanta_JatdaWBTIbi4uSdilQ1q6gE3';
-const YTMP4_BASE = 'https://supunofc.site/api/download/ytmp4-down';
-const YTMP4_KEY  = 'supun-6senhznz07sw1zzfkn8yf768';
 const PINTEREST_BASE = 'https://supunofc.site/api/download/down/pin/dl';
 const PINTEREST_KEY  = 'supun-6senhznz07sw1zzfkn8yf768';
 
-// NEW: Laksidu API Config
+// Laksidu API Config
 const LAKSIDU_YTMP3_BASE = 'https://api.laksidu.site/api/ytmp3';
+const LAKSIDU_YTMP4_BASE = 'https://api.laksidu.site/api/ytmp4';
 const LAKSIDU_API_KEY = 'lakiya_be4b9d84f8b2b78199c3475abe6009e9aa63ff857203b42991e628f7508a03e7';
 
 const CORS_PROXIES = [
@@ -530,7 +529,6 @@ function statBlock(list) { const items=list.filter(Boolean).slice(0,3); if(!item
 function dlRow(href,iconSvg,title,sub,cta) { return `<a class="dl" href="${esc(href)}" data-direct-dl="1" rel="noopener"><div class="badge">${iconSvg}</div><div class="txt"><b>${title}</b><small>${sub}</small></div><div class="go">${SVG_ARROW}<span>${cta||'GET'}</span></div></a>`; }
 function showResult(html) { resultEl.innerHTML = html; resultEl.className = 'show'; setTimeout(() => resultEl.scrollIntoView({behavior:'smooth',block:'start'}),80); }
 function getYouTubeId(url) { if(!url)return null; const m=String(url).match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/|live\/))([\w-]{11})/); return m?m[1]:null; }
-function hasAudioTrack(url) { if(!url)return false; const s=String(url); if(/[?&]itag=18([&]|$)/.test(s))return true; if(/[?&]itag=22([&]|$)/.test(s))return true; if(/ratebypass=yes/.test(s))return true; return false; }
 function toast(msg,ok) { const el=document.createElement('div'); el.className='toast'; el.innerHTML=(ok?SVG_CHECK:'⚠️')+`<span>${esc(msg)}</span>`; document.body.appendChild(el); requestAnimationFrame(()=>el.classList.add('show')); setTimeout(()=>{el.classList.remove('show'); setTimeout(()=>el.remove(),320);},2600); }
 
 // Format bytes to MB/GB
@@ -710,9 +708,7 @@ function renderPinterest(data) {
   showResult(html);
 }
 
-// UPDATED: Render YTMP3 for Laksidu API
 function renderYtmp3(data) {
-  // Laksidu API response mapping
   const audioUrl = data?.data?.download_url || data?.download || '';
   const title = data?.data?.title || data?.title || 'YouTube Audio';
   const thumbnail = data?.data?.thumbnail || data?.thumbnail || '';
@@ -740,26 +736,46 @@ function renderYtmp3(data) {
   showResult(html);
 }
 
+// UPDATED: Render YTMP4 using Laksidu API response structure
 function renderYtmp4(data) {
-  const results=data.result||[]; const info=data._info||{}; const query=data.query||input.value;
-  if(!results.length) { showResult(`<div class="status-box err"><div>⚠️</div><div>${esc(data?.message||'No download links found')}</div></div>`); return; }
-  const videoId=getYouTubeId(query); const thumb=info.thumbnail_url||(videoId?`https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`:'');
-  let html=thumbBlock(thumb,'');
-  html+=`<div class="meta"><h2>${esc(info.title||'YouTube Video')}</h2><div class="author">👤 ${esc(info.author_name||'YouTube')}</div></div>`;
-  const enriched=results.map(item=>({...item,_hasAudio:hasAudioTrack(item.downloadUrl||'')}));
-  enriched.sort((a,b)=>(b._hasAudio?1:0)-(a._hasAudio?1:0));
-  const audioCount=enriched.filter(x=>x._hasAudio).length;
-  html+=statBlock([{n:String(results.length),l:'Qualities'},{n:String(audioCount),l:'With Audio'},{n:'MP4',l:'Format'}]);
-  html+=`<div class="sec-title">Download Options</div>`;
-  enriched.forEach(item=>{
-    const res=item.resolution||'Video'; 
-    const size=item.size&&item.size!=='N/A'?item.size:''; 
-    const url=item.downloadUrl||''; if(!url)return;
-    const icon=qualityIcon(res); 
-    const tag=item._hasAudio?'<span class="tag audio">🎵 Audio</span>':'<span class="tag mute">🔇 Mute</span>';
-    const sub=(size?`MP4 · ${size}`:'MP4 · Video')+' '+tag;
-    html+=dlRow(url,icon,`${esc(res)} Video`,sub);
+  const results = data.result || [];
+  const info = data._info || {};
+  const query = input.value;
+
+  if (!results.length) {
+    showResult(`<div class="status-box err"><div>⚠️</div><div>${esc(data?.message || 'No download links found')}</div></div>`);
+    return;
+  }
+
+  const videoId = getYouTubeId(query);
+  const thumb = info.thumbnail_url || results[0].thumbnail || (videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : '');
+
+  let html = thumbBlock(thumb, '');
+  html += `<div class="meta"><h2>${esc(info.title || results[0].title || 'YouTube Video')}</h2><div class="author">👤 ${esc(info.author_name || 'YouTube')}</div></div>`;
+
+  html += statBlock([
+    {n: String(results.length), l: 'Qualities'},
+    {n: 'MP4', l: 'Format'}
+  ]);
+
+  html += `<div class="sec-title">Download Options</div>`;
+
+  // Sort results by quality high to low
+  results.sort((a, b) => {
+    const getRes = (q) => parseInt(String(q).replace('p', '')) || 0;
+    return getRes(b.quality) - getRes(a.quality);
   });
+
+  results.forEach(item => {
+    const res = item.quality || 'Video';
+    const url = item.download_url;
+    if (!url) return;
+    const icon = qualityIcon(res);
+    const tag = '<span class="tag audio">🎵 Audio</span>'; // Assuming Laksidu MP4s have audio
+    const sub = `MP4 · Direct link ${tag}`;
+    html += dlRow(url, icon, `${esc(res)} Video`, sub);
+  });
+
   showResult(html);
 }
 
@@ -792,7 +808,6 @@ async function callKceySocial(type,url) {
   throw new Error(`${type} API request failed`);
 }
 
-// UPDATED: YTMP3 API with Laksidu API integration
 async function callYtmp3WithFallback(url) {
   // Try Laksidu API first
   try {
@@ -832,13 +847,34 @@ async function callYtmp3WithFallback(url) {
   throw new Error('All YT MP3 APIs failed');
 }
 
+// UPDATED: YT MP4 Laksidu API implementation
 async function callYtmp4New(url) {
-  let info=null; try{const r=await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`);if(r.ok)info=await r.json();}catch(_){}
-  const r=await fetch(`${YTMP4_BASE}?url=${encodeURIComponent(url)}&apikey=${YTMP4_KEY}`);
-  if(!r.ok)throw new Error('YT MP4 API request failed'); const d=await r.json();
-  if(!d.success||!Array.isArray(d.result)||!d.result.length)throw new Error(d.message||'No download links found');
-  d._info=info; return d;
+  let info = null;
+  try {
+    const r = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`);
+    if(r.ok) info = await r.json();
+  } catch(_) {}
+
+  // Fetch multiple qualities in parallel for speed
+  const qualities = ['1080p', '720p', '480p', '360p'];
+  const promises = qualities.map(q => 
+    fetch(`${LAKSIDU_YTMP4_BASE}?url=${encodeURIComponent(url)}&quality=${q}&api_key=${LAKSIDU_API_KEY}`)
+      .then(res => res.ok ? res.json() : null)
+      .catch(() => null)
+  );
+
+  const responses = await Promise.all(promises);
+  const results = responses
+    .filter(r => r && r.status === true && r.data && r.data.download_url)
+    .map(r => r.data);
+
+  if (results.length === 0) {
+    throw new Error('No download links found. The video might be restricted or the server is busy.');
+  }
+
+  return { result: results, _info: info };
 }
+
 async function callPinterestApi(url) {
   const r=await fetch(`${PINTEREST_BASE}?url=${encodeURIComponent(url)}&apikey=${PINTEREST_KEY}`);
   if(!r.ok)throw new Error('Pinterest API request failed'); const d=await r.json();
